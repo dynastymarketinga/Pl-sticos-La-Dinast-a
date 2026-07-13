@@ -9,15 +9,18 @@ export function formatProductionOrderProduct(order: NrocOrder): string {
 
 export function formatProductionOrderQuantity(order: NrocOrder): string {
   const line = order.first_line_with_product
-  if (!line) return "—"
+  if (!line || !line.quantity) return "—"
+  
+  // Convertimos a número para eliminar ceros decimales innecesarios
+  const qty = parseFloat(line.quantity.trim()).toString()
+  const unit = line.unit?.trim()
+  
+  // Lógica para múltiples líneas
   if ((order.lines_count ?? 0) > 1) {
-    const qty = line.quantity?.trim()
-    const unit = line.unit?.trim()
-    const base = qty && unit ? `${qty} ${unit}` : qty ?? "—"
+    const base = unit ? `${qty} ${unit}` : qty
     return `${base} (+ más)`
   }
-  const qty = line.quantity?.trim()
-  const unit = line.unit?.trim()
-  if (!qty) return "—"
+
+  // Lógica para una sola línea
   return unit ? `${qty} ${unit}` : qty
 }

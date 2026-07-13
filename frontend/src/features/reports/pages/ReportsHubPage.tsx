@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { BarChart3, Clock, Factory, FlaskConical, Layers, Recycle, ScrollText } from "lucide-react"
+import { BarChart3, Clock, Factory, FlaskConical, Layers, Recycle, ScrollText, CheckCircle } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
 
@@ -83,6 +83,7 @@ export function ReportsHubPage() {
 
   const [fromDate, setFromDate] = useState("")
   const [toDate, setToDate] = useState("")
+  const [shiftFilter, setShiftFilter] = useState("") 
   const [completedOrdersOnly, setCompletedOrdersOnly] = useState(false)
   const [loading, setLoading] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -98,7 +99,9 @@ export function ReportsHubPage() {
     setLoading(true)
     setLoadFailed(false)
     try {
-      const query = { from_date: fromDate || undefined, to_date: toDate || undefined }
+      const query: any = { from_date: fromDate || undefined, to_date: toDate || undefined }
+      if (tab === "waste" && shiftFilter) query.shift = shiftFilter 
+      
       if (tab === "times") {
         setTimes(await fetchProductionTimes(query))
       } else if (tab === "total") {
@@ -124,7 +127,7 @@ export function ReportsHubPage() {
     } finally {
       setLoading(false)
     }
-  }, [tab, fromDate, toDate])
+  }, [tab, fromDate, toDate, shiftFilter]) 
 
   useEffect(() => {
     void load()
@@ -445,21 +448,30 @@ export function ReportsHubPage() {
               </p>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200/70 bg-amber-50/40 px-4 py-3">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                {/* ✨ ÁREA RESALTADA DE PEDIDOS COMPLETADOS ✨ */}
+                <div className={cn(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 transition-colors",
+                  completedOrdersOnly ? "border-emerald-400 bg-emerald-50/60 shadow-sm" : "border-amber-200/70 bg-amber-50/40"
+                )}>
+                  <label className="flex cursor-pointer items-center gap-3">
                     <input
                       type="checkbox"
-                      className="rounded border-slate-300 text-amber-700 focus:ring-amber-500"
+                      className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
                       checked={completedOrdersOnly}
                       onChange={(e) => setCompletedOrdersOnly(e.target.checked)}
                     />
-                    {REPORTS_LABELS.columns.completedOrdersOnly}
+                    <div>
+                      <span className={cn("block font-bold", completedOrdersOnly ? "text-emerald-900" : "text-slate-700")}>
+                        Ver sección de Pedidos Completados
+                      </span>
+                      <span className="text-xs text-slate-500">Muestra únicamente las órdenes finalizadas al 100%</span>
+                    </div>
                   </label>
-                  <span className="text-xs font-medium text-emerald-800">
-                    {REPORTS_LABELS.columns.completedOrdersCount(completedOrderCount)}
+                  <span className="flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
+                    <CheckCircle className="h-4 w-4" />
+                    {completedOrderCount} Completados
                   </span>
                 </div>
-                <p className="text-xs text-slate-500">{REPORTS_LABELS.columns.completedOrdersHint}</p>
                 <div className="grid gap-4 md:grid-cols-2">
                 {displayedByOrder.map((row) => (
                   <article
@@ -733,11 +745,32 @@ export function ReportsHubPage() {
                 ))}
               </div>
             )
-          ) : wasteRows.length === 0 ? (
-            <ReportEmptyState tab="waste" icon={EmptyIcon} />
-          ) : (
+          ) : tab === "waste" ? (
             <div className="space-y-4">
-              <SubproductDispatchBanner kind="desperdicio" />
+              {/* ✨ SELECTOR DE TURNO PARA DESPERDICIO ✨ */}
+              <div className="flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/50 p-4">
+                <label className="text-sm font-semibold text-rose-900">
+                  Filtrar por Turno:
+                </label>
+                <select
+                  className="rounded-md border-slate-300 px-3 py-1.5 text-sm shadow-sm"
+                  value={shiftFilter}
+                  onChange={(e) => setShiftFilter(e.target.value)}
+                >
+                  <option value="">Todos los turnos</option>
+                  <option value="Día">Turno Día</option>
+                  <option value="Noche">Turno Noche</option>
+                </select>
+                <span className="text-xs text-rose-700">
+                  (El filtro se aplica automáticamente)
+                </span>
+              </div>
+
+              {wasteRows.length === 0 ? (
+                <ReportEmptyState tab="waste" icon={EmptyIcon} />
+              ) : (
+                <>
+                  <SubproductDispatchBanner kind="desperdicio" />
               {wasteTotal ? (
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div className={cn("rounded-lg border px-4 py-3", accentKpi.rose)}>
@@ -796,8 +829,10 @@ export function ReportsHubPage() {
                   </tbody>
                 </table>
               </div>
+                </>
+              )}
             </div>
-          )}
+          ) : null}
         </ReportPanelShell>
       </div>
     </PageShell>

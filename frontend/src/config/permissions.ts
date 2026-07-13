@@ -78,7 +78,8 @@ export const MENU_ROLE_ACCESS: Record<string, readonly AppRole[]> = {
   clientes: ["administrador", "ordenes"],
   productos: ["administrador", "ordenes"],
   proveedores: ["administrador"],
-  vendedores: ["administrador"],"ordenes-compra": ["administrador"],
+  vendedores: ["administrador"],
+  "ordenes-compra": ["administrador", "ordenes"],
 
   // 🌟 SECCIÓN INVENTARIO (Aquí SÍ se queda "inventario")
 

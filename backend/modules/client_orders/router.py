@@ -58,21 +58,43 @@ def _to_read(order: ClientOrder, include_lines: bool = False) -> ClientOrderRead
 
 
 def _apply_lines(order: ClientOrder, lines_data: list, db: Session) -> None:
-    order.lines.clear()
+    existing_lines_map = {line.id: line for line in order.lines}
+
     for item in lines_data:
-        line = ClientOrderLine(
-            product_id=item.product_id,
-            material_id=item.material_id,
-            quantity=Decimal(str(item.quantity)),
-            unit=item.unit,
-            description=item.description,
-            notes=item.notes,
-        )
-        if item.product_id:
-            line.product = db.get(Product, item.product_id)
-        order.lines.append(line)
+        line_id = getattr(item, 'id', None)
+        if line_id and line_id in existing_lines_map:
+            # Actualizamos la existente
+            line = existing_lines_map.pop(line_id)
+            line.product_id = item.product_id
+            line.material_id = item.material_id
+            line.quantity = Decimal(str(item.quantity))
+            line.unit = item.unit
+            line.description = item.description
+            line.notes = item.notes
+        else:
+            # Creamos la nueva y la añadimos a la colección explícitamente
+            line = ClientOrderLine(
+                client_order_id=order.id,
+                product_id=item.product_id,
+                material_id=item.material_id,
+                quantity=Decimal(str(item.quantity)),
+                unit=item.unit,
+                description=item.description,
+                notes=item.notes,
+            )
+            order.lines.append(line)
 
-
+    # Las líneas sobrantes intentamos borrarlas una por una
+    for old_line in existing_lines_map.values():
+        try:
+            # Creamos un savepoint para que si MySQL bloquea el DELETE, no se caiga toda la orden
+            with db.begin_nested():
+                order.lines.remove(old_line)
+                db.delete(old_line)
+        except Exception:
+            # Si tiene WorkOrders y da IntegrityError 1451, se ignora y se conserva en la orden
+            pass
+        
 @router.get("/client-orders", response_model=PaginatedClientOrders)
 def list_client_orders(
     db: Annotated[Session, Depends(get_db)],
@@ -228,14 +250,23 @@ def update_client_order(
     )
     if not order:
         raise HTTPException(status_code=404, detail="Orden no encontrada")
-    data = payload.model_dump(exclude_unset=True)
-    lines = data.pop("lines", None)
+
+    # 1. Separamos las líneas del resto de los datos ANTES del dump
+    lines = payload.lines
+    
+    # 2. Convertimos a diccionario solo los campos básicos, excluyendo líneas
+    data = payload.model_dump(exclude_unset=True, exclude={'lines'})
+    
     if "ordered_at" in data:
         data["ordered_at"] = parse_date(data["ordered_at"])
+        
     for key, value in data.items():
         setattr(order, key, value)
+    
+    # 3. Aplicamos las líneas (esto recibe objetos, que es lo que espera _apply_lines)
     if lines is not None:
         _apply_lines(order, lines, db)
+        
     db.commit()
     db.refresh(order)
     return _to_read(order, include_lines=True)
