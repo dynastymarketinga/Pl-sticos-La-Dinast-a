@@ -75,3 +75,19 @@ export async function acceptFallasMaterialsShipment(
   })
 }
 
+// Bloque único, sin duplicados
+export type BolsonMovement = {
+  id: number;
+  created_at: string;
+  kg: number;
+  type: 'ENTRADA' | 'SALIDA';
+  notes?: string;
+  work_order_id?: number;
+  client_name?: string;
+  measure?: string | null; // <-- CAMBIO A MEDIDA
+};
+
+export async function fetchBolsonesMovements(workOrderId?: number | null): Promise<BolsonMovement[]> {
+  const query = workOrderId && workOrderId > 0 ? { work_order_id: workOrderId } : undefined;
+  return getJson<BolsonMovement[]>("dispatch/bolsones-movements", query);
+}

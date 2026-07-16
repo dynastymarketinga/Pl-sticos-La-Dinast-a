@@ -10,6 +10,12 @@ from app.database import Base
 from modules.alerts.models import OperationalAlert  # noqa: F401
 from modules.materials import models as materials_models  # noqa: F401
 from modules.production import models as production_models  # noqa: F401
+# backend/alembic/env.py
+
+
+
+#  CUANDO CREEMOS EL MÓDULO WAREHOUSE:
+from modules.warehouse import models as warehouse_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

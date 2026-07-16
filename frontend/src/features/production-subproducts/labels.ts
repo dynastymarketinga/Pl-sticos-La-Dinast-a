@@ -1,7 +1,7 @@
 export const SUBPRODUCTS_LABELS = {
   columns: {
     order: "Orden de producción",
-    client: "Cliente",
+    client: "Medida",
     measure: "Medida",
     stockOrigin: "Origen",
     registered: "Registrado",

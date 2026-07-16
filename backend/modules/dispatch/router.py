@@ -4,7 +4,7 @@ from typing import Annotated
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
+from sqlalchemy import func, text  # <--- IMPORTANTE: 'text' debe estar aquí
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -449,7 +449,8 @@ def _sealing_bolsones_produced_by_work_order(db: Session) -> dict[int, Decimal]:
     rows = (
         db.query(
             SealingRun.work_order_id,
-            func.coalesce(func.sum(SealingBobinaLine.production_kg), 0),
+            # === AQUÍ ESTÁ LA MAGIA: SUMAMOS 'units' EN LUGAR DE 'production_kg' ===
+            func.coalesce(func.sum(SealingBobinaLine.units), 0), 
         )
         .join(SealingBobinaLine, SealingBobinaLine.sealing_run_id == SealingRun.id)
         .group_by(SealingRun.work_order_id)
@@ -1722,3 +1723,56 @@ def list_pending_fallas_materials_shipments(
         )
         for row in rows
     ]
+
+
+
+@router.get("/dispatch/bolsones-movements", response_model=list[dict])
+def get_bolsones_movements(
+    db: Annotated[Session, Depends(get_db)],
+    work_order_id: int = Query(None)
+):
+    query_entries = db.query(BolsonesManualEntry)
+    if work_order_id:
+        query_entries = query_entries.filter(BolsonesManualEntry.work_order_id == work_order_id)
+    entries = query_entries.all()
+
+    query_shipments = db.query(BolsonesDispatchShipment)
+    if work_order_id:
+        query_shipments = query_shipments.filter(BolsonesDispatchShipment.work_order_id == work_order_id)
+    shipments = query_shipments.all()
+
+    # --- NUEVO: Buscar los nombres de los clientes de esas Órdenes ---
+    wo_ids = {e.work_order_id for e in entries if e.work_order_id} | {s.work_order_id for s in shipments if s.work_order_id}
+    clients_map = {}
+    if wo_ids:
+        wos = db.query(WorkOrder).options(joinedload(WorkOrder.client_order).joinedload(ClientOrder.client)).filter(WorkOrder.id.in_(wo_ids)).all()
+        for wo in wos:
+            if wo.client_order and wo.client_order.client:
+                clients_map[wo.id] = wo.client_order.client.name
+
+    movements = []
+    
+    for e in entries:
+        movements.append({
+            "id": e.id, 
+            "created_at": e.created_at, 
+            "kg": float(e.kg or 0), 
+            "type": "ENTRADA", 
+            "notes": e.notes,
+            "work_order_id": e.work_order_id,
+            "measure": e.measure # <-- CAMBIO A MEDIDA
+        })
+        
+    for s in shipments:
+        movements.append({
+            "id": s.id, 
+            "created_at": s.created_at, 
+            "kg": float(s.kg or 0), 
+            "type": "SALIDA", 
+            "notes": s.notes,
+            "work_order_id": s.work_order_id,
+            "measure": s.measure # <-- CAMBIO A MEDIDA
+        })
+
+    movements.sort(key=lambda x: x["created_at"], reverse=True)
+    return movements

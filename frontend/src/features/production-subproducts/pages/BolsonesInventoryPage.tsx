@@ -1,14 +1,15 @@
 import { useState } from "react"
-import { Info, Package, Plus, Recycle, Truck } from "lucide-react"
+import { Info, Package, Plus, Recycle, Truck, History } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { SubproductTable } from "@/features/production-subproducts/components/SubproductTable"
+import { SubproductMovementTable } from "@/features/production-subproducts/components/SubproductMovementTable"
 import {
   buildInventoryExport,
   SubproductExportBar,
 } from "@/features/production-subproducts/components/SubproductExportBar"
 import { useBolsonesInventory } from "@/features/production-subproducts/hooks/useBolsonesInventory"
-import { inventoryClientLabel, inventoryOrderLabel } from "@/features/production-subproducts/lib/inventoryRowLabel"
+import { fetchBolsonesMovements, BolsonMovement } from "@/features/production-subproducts/api"
 import { BOLSONES_LABELS, SUBPRODUCTS_LABELS } from "@/features/production-subproducts/labels"
 import { FormSectionCard } from "@/features/production/shared/FormSectionCard"
 import { PageShell } from "@/shared/catalog/PageShell"
@@ -36,10 +37,44 @@ export function BolsonesInventoryPage() {
     entrySaving,
     registerEntry,
   } = useBolsonesInventory()
+
   const [kgByKey, setKgByKey] = useState<Record<string, string>>({})
   const [reasonByKey, setReasonByKey] = useState<Record<string, string>>({})
+  const [viewMode, setViewMode] = useState<'pending' | 'movements'>('pending')
+  const [movements, setMovements] = useState<BolsonMovement[]>([])
+  
+  // 🔥 NUEVOS ESTADOS PARA LOS FILTROS DE MOVIMIENTOS
+  const [dateFrom, setDateFrom] = useState("")
+  const [dateTo, setDateTo] = useState("")
+  const [moveType, setMoveType] = useState<"ALL" | "ENTRADA" | "SALIDA">("ALL")
+  
   const query = workOrderQuery(filterWorkOrderId)
   const exportData = buildInventoryExport(items, { stockByMeasure: true })
+
+  // Limpieza general de exportación
+  const cleanedExportRows = exportData.rows.map((row) =>
+    row.map((cell) => {
+      if (typeof cell === "string" && /^\d+\.\d+$/.test(cell)) {
+        return Math.round(Number(cell)).toString();
+      }
+      return cell;
+    })
+  );
+
+  const loadMovements = async () => {
+    const data = await fetchBolsonesMovements(filterWorkOrderId)
+    setMovements(data)
+    setViewMode('movements')
+  }
+
+  // 🔥 LÓGICA QUE FILTRA LOS MOVIMIENTOS EN TIEMPO REAL
+  const filteredMovements = movements.filter((m) => {
+    let match = true;
+    if (moveType !== "ALL" && m.type !== moveType) match = false;
+    if (dateFrom && new Date(m.created_at) < new Date(`${dateFrom}T00:00:00`)) match = false;
+    if (dateTo && new Date(m.created_at) > new Date(`${dateTo}T23:59:59`)) match = false;
+    return match;
+  });
 
   return (
     <PageShell
@@ -71,12 +106,6 @@ export function BolsonesInventoryPage() {
         <p className="font-medium">{BOLSONES_LABELS.helpFlow}</p>
       </div>
 
-      {filterWorkOrderId ? (
-        <p className="mx-auto mb-4 max-w-5xl rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2 text-xs font-medium text-violet-800">
-          {SUBPRODUCTS_LABELS.filteredWorkHint(filterWorkOrderId)}
-        </p>
-      ) : null}
-
       <div className="mx-auto max-w-5xl space-y-4 pb-6">
         <FormSectionCard
           title={BOLSONES_LABELS.entryTitle}
@@ -98,13 +127,14 @@ export function BolsonesInventoryPage() {
                 onChange={(e) => setEntryMeasure(e.target.value)}
               />
             </LabeledField>
-            <LabeledField htmlFor="bolsones-entry-kg" label={BOLSONES_LABELS.entryKg}>
+            <LabeledField htmlFor="bolsones-entry-kg" label="Unidades (Bolsones)"> 
               <Input
                 id="bolsones-entry-kg"
-                inputMode="decimal"
+                inputMode="numeric"
                 value={entryKg}
                 disabled={entrySaving}
                 onChange={(e) => setEntryKg(e.target.value)}
+                placeholder="Ej: 5000"
               />
             </LabeledField>
             <LabeledField htmlFor="bolsones-entry-notes" label={BOLSONES_LABELS.entryNotes}>
@@ -118,48 +148,101 @@ export function BolsonesInventoryPage() {
           </div>
         </FormSectionCard>
 
-        <FormSectionCard title={BOLSONES_LABELS.title} description={SUBPRODUCTS_LABELS.shipSteps}>
+        <FormSectionCard 
+          title={viewMode === 'pending' ? BOLSONES_LABELS.title : "Historial de Movimientos"} 
+          description={viewMode === 'pending' ? SUBPRODUCTS_LABELS.shipSteps : "Registro detallado 1 a 1"}
+          action={
+            <div className="flex gap-2">
+              <Button variant={viewMode === 'pending' ? "default" : "outline"} size="sm" onClick={() => setViewMode('pending')}>
+                Stock Actual
+              </Button>
+              <Button variant={viewMode === 'movements' ? "default" : "outline"} size="sm" onClick={loadMovements}>
+                <History className="h-3.5 w-3.5 mr-2" />
+                Ver Movimientos
+              </Button>
+            </div>
+          }
+        >
           {loading ? (
             <p className="text-sm text-slate-500">Cargando…</p>
-          ) : items.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-sm text-slate-500">
-              {BOLSONES_LABELS.empty}
-            </p>
-          ) : (
+          ) : viewMode === 'pending' ? (
             <>
               <SubproductExportBar
                 title={BOLSONES_LABELS.title}
                 slug="inventario-bolsones"
                 headers={exportData.headers}
-                rows={exportData.rows}
+                rows={cleanedExportRows}
               />
               <SubproductTable
-                stockByMeasure
+                isUnits={true}
+                stockByMeasure={false}
                 rows={items.map((item) => ({
                   key: item.item_key,
-                  measure: item.measure,
-                  order: inventoryOrderLabel(item),
-                  client: inventoryClientLabel(item),
-                  detail: null,
-                  produced: item.produced_kg,
-                  dispatched: item.dispatched_kg,
-                  pending: item.pending_kg,
+                  order: item.work_order_id ? `OP-${item.work_order_id}` : "Entrada Manual",
+                  client: item.measure || "—",
+                  detail: item.notes || null,
+                  // 🔥 AQUÍ TAMBIÉN MATAMOS LOS .000 DEL INVENTARIO ACTUAL
+                  produced: Math.round(Number(item.produced_kg || 0)).toString(),
+                  dispatched: Math.round(Number(item.dispatched_kg || 0)).toString(),
+                  pending: Math.round(Number(item.pending_kg || 0)).toString(),
+                  created_at: item.created_at,
                 }))}
                 kgByKey={kgByKey}
                 reasonByKey={reasonByKey}
                 shippingKey={shippingKey}
                 onKgChange={(key, value) => setKgByKey((prev) => ({ ...prev, [key]: value }))}
                 onReasonChange={(key, value) => setReasonByKey((prev) => ({ ...prev, [key]: value }))}
-                onShip={(row) =>
-                  void ship(row, kgByKey[row.key] ?? "", reasonByKey[row.key]).then((ok) => {
-                    if (ok) {
-                      setKgByKey((prev) => ({ ...prev, [row.key]: "" }))
-                      setReasonByKey((prev) => ({ ...prev, [row.key]: "" }))
-                    }
-                  })
-                }
+                onShip={(row) => {
+                  const originalItem = items.find(i => i.item_key === row.key);
+                  if (originalItem) {
+                    const itemToShip = { ...originalItem, key: originalItem.item_key };
+                    void ship(itemToShip, kgByKey[row.key] ?? "", reasonByKey[row.key]).then((ok) => {
+                      if (ok) {
+                        setKgByKey((prev) => ({ ...prev, [row.key]: "" }))
+                        setReasonByKey((prev) => ({ ...prev, [row.key]: "" }))
+                      }
+                    })
+                  }
+                }}
               />
             </>
+          ) : (
+            <div className="space-y-4">
+              {/* 🔥 BARRA DE FILTROS AGREGADA */}
+              <div className="grid gap-4 sm:grid-cols-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <LabeledField htmlFor="filter-from" label="Desde la fecha">
+                  <Input
+                    id="filter-from"
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                  />
+                </LabeledField>
+                <LabeledField htmlFor="filter-to" label="Hasta la fecha">
+                  <Input
+                    id="filter-to"
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                  />
+                </LabeledField>
+                <LabeledField htmlFor="filter-type" label="Tipo de movimiento">
+                  <select
+                    id="filter-type"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                    value={moveType}
+                    onChange={(e) => setMoveType(e.target.value as any)}
+                  >
+                    <option value="ALL">Todos los movimientos</option>
+                    <option value="ENTRADA">Solo Entradas</option>
+                    <option value="SALIDA">Solo Salidas</option>
+                  </select>
+                </LabeledField>
+              </div>
+
+              {/* TABLA CON LOS DATOS FILTRADOS */}
+              <SubproductMovementTable movements={filteredMovements} />
+            </div>
           )}
         </FormSectionCard>
       </div>

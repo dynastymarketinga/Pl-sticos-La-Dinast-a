@@ -36,6 +36,7 @@ from modules.sealing_runs.router import router as sealing_runs_router
 from modules.tinta_mixtures.router import router as tinta_mixtures_router
 from modules.work_orders.router import router as work_orders_router
 
+
 _auth = [Depends(get_current_user)]
 
 
@@ -97,6 +98,7 @@ app.include_router(alerts_router, prefix="/api", dependencies=_auth)
 app.include_router(dashboard_router, prefix="/api", dependencies=_auth)
 app.include_router(materials_router, prefix="/api", dependencies=_auth)
 app.include_router(inventory_movements_router, prefix="/api", dependencies=_auth)
+
 
 
 @app.get("/up")

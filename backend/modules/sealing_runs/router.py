@@ -9,13 +9,14 @@ from app.database import get_db
 from app.pagination import paginate
 from modules.extrusion_runs.service import extrusion_production_filter
 from modules.production.helpers import parse_datetime
-from modules.production.models import ExtrusionCoil, ExtrusionRun, ExtrusionShiftSegment, SealingBobinaLine, SealingRun, WorkOrder
+from modules.production.models import ExtrusionCoil, ExtrusionRun, ExtrusionShiftSegment, SealingBobinaLine, SealingRun, WorkOrder, BolsonesManualEntry, DesperdicioManualEntry
 from modules.sealing_runs.schemas import (
     PaginatedSealingRuns,
     SealingBobinaLineRead,
     SealingExtrusionCoilRead,
     SealingRunInput,
     SealingRunRead,
+       # <--- AGREGA ESTE
 )
 
 router = APIRouter(tags=["sealing-runs"])
@@ -164,6 +165,7 @@ def create_sealing_run(
     global_waste = Decimal(str(payload.waste_kg or 0))
     waste_kg = line_waste if line_waste > 0 else global_waste
 
+    # 1. Crear el registro principal de Sellado
     run = SealingRun(
         work_order_id=payload.work_order_id,
         shift=payload.shift,
@@ -180,6 +182,7 @@ def create_sealing_run(
     db.add(run)
     db.flush()
 
+    # 2. Guardar las líneas y crear los movimientos automáticos
     for line in lines:
         production_kg = (
             Decimal(str(line.production_kg))
@@ -187,19 +190,66 @@ def create_sealing_run(
             else None
         )
         line_waste_kg = Decimal(str(line.waste_kg or 0))
+        measure_val = line.measure.strip() if line.measure else _work_order_measure(wo)
+        coil_code_val = line.coil_code.strip() if line.coil_code else f"BOB-{line.extrusion_coil_id or 'N/A'}"
+        units_val = Decimal(str(line.units))
+
+        # 2a. Guardar la bobina en Sellado
         db.add(
             SealingBobinaLine(
                 sealing_run_id=run.id,
                 extrusion_coil_id=line.extrusion_coil_id,
-                coil_code=line.coil_code.strip() if line.coil_code else None,
-                measure=line.measure.strip() if line.measure else None,
-                units=Decimal(str(line.units)),
+                coil_code=coil_code_val,
+                measure=measure_val,
+                units=units_val,
                 production_kg=production_kg,
                 waste_kg=line_waste_kg,
             )
         )
 
+        # === INICIO DE LA AUTOMATIZACIÓN ===
+
+        # 2b. Enviar Unidades a BOLSONES automáticamente (Usamos columna 'kg' para guardar unidades)
+        if units_val > 0:
+            db.add(
+                BolsonesManualEntry(
+                    work_order_id=payload.work_order_id,
+                    description="Sellado Automático",
+                    measure=measure_val,
+                    kg=units_val, # Se guarda la cantidad de UNIDADES en el campo kg del modelo
+                    notes=f"Bobina Sellada: {coil_code_val}"
+                )
+            )
+
+        # 2c. Enviar Merma a DESPERDICIO automáticamente
+        if line_waste_kg > 0:
+            db.add(
+                DesperdicioManualEntry(
+                    work_order_id=payload.work_order_id,
+                    description="Merma de Sellado Automática",
+                    waste_type="transparente", # Por defecto, la merma de sellado suele ir aquí
+                    kg=line_waste_kg,
+                    notes=f"Merma de Bobina: {coil_code_val}"
+                )
+            )
+
+        # === FIN DE LA AUTOMATIZACIÓN ===
+
+    # Si hubo desperdicio global (no por línea), enviarlo también
+    if line_waste == 0 and global_waste > 0:
+        db.add(
+            DesperdicioManualEntry(
+                work_order_id=payload.work_order_id,
+                description="Merma Global de Sellado",
+                waste_type="transparente",
+                kg=global_waste,
+                notes=f"Reporte de turno de sellado"
+            )
+        )
+
+    # 3. Guardar todo en la Base de Datos
     db.commit()
+
     run = (
         db.query(SealingRun)
         .options(joinedload(SealingRun.work_order), joinedload(SealingRun.bobina_lines))

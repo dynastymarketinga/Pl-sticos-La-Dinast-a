@@ -2,6 +2,7 @@ import { SUBPRODUCTS_LABELS } from "@/features/production-subproducts/labels"
 import { cn } from "@/shared/lib/utils"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
+// Mantenemos esta importación por si se usa en otro lado, aunque usaremos Number() para los ceros
 import { formatKgDisplay } from "@/shared/format/numbers"
 
 export type SubproductRow = {
@@ -15,6 +16,7 @@ export type SubproductRow = {
   produced: string
   dispatched: string
   pending: string
+  created_at?: string | null // <-- NUEVO CAMPO PARA LA FECHA
 }
 
 type SubproductTableProps = {
@@ -24,6 +26,7 @@ type SubproductTableProps = {
   shippingKey: string | null
   stockByMeasure?: boolean
   showMeasureColumn?: boolean
+  isUnits?: boolean // <-- NUEVA PROP PARA IDENTIFICAR SI SON UNIDADES O KG
   onKgChange: (key: string, value: string) => void
   onReasonChange: (key: string, value: string) => void
   onShip: (row: SubproductRow) => void
@@ -36,10 +39,15 @@ export function SubproductTable({
   shippingKey,
   stockByMeasure = false,
   showMeasureColumn = false,
+  isUnits = false, // <-- VALOR POR DEFECTO: FALSO (KG)
   onKgChange,
   onReasonChange,
   onShip,
 }: SubproductTableProps) {
+  
+  // Definimos qué texto mostrar en los encabezados según si son unidades o kilos
+  const unitText = isUnits ? "(UNIDADES)" : "(KG)"
+
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
       <table className="min-w-full text-sm">
@@ -51,12 +59,18 @@ export function SubproductTable({
             <th className="px-3 py-2.5">
               {stockByMeasure ? SUBPRODUCTS_LABELS.columns.stockOrigin : SUBPRODUCTS_LABELS.columns.client}
             </th>
+            
+            {/* NUEVA COLUMNA DE FECHA */}
+            <th className="px-3 py-2.5">FECHA</th>
+
             {!stockByMeasure && showMeasureColumn ? (
               <th className="px-3 py-2.5">{SUBPRODUCTS_LABELS.columns.measure}</th>
             ) : null}
-            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.registered}</th>
-            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.dispatched}</th>
-            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.pending}</th>
+            
+            {/* ENCABEZADOS DINÁMICOS UNIDADES VS KG */}
+            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.registered} {unitText}</th>
+            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.dispatched} {unitText}</th>
+            <th className="px-3 py-2.5 text-right">{SUBPRODUCTS_LABELS.columns.pending} {unitText}</th>
             <th className="px-3 py-2.5">Envío</th>
           </tr>
         </thead>
@@ -72,22 +86,30 @@ export function SubproductTable({
                   <div>{row.client ?? "—"}</div>
                   {row.detail ? <div className="mt-1 text-xs text-slate-500">{row.detail}</div> : null}
                 </td>
+                
+                {/* NUEVA CELDA DE FECHA FORMATEADA */}
+                <td className="px-3 py-3 text-slate-700">
+                  {row.created_at ? new Date(row.created_at).toLocaleDateString('es-VE') : "—"}
+                </td>
+
                 {showMeasureColumn && !stockByMeasure ? (
                   <td className="px-3 py-3 text-slate-700">{row.measure?.trim() || "—"}</td>
                 ) : null}
-                <td className="px-3 py-3 text-right tabular-nums">{formatKgDisplay(row.produced)}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{formatKgDisplay(row.dispatched)}</td>
+                
+                {/* APLICANDO Number().toString() PARA QUITAR LOS .000 */}
+                <td className="px-3 py-3 text-right tabular-nums">{Number(row.produced).toString()}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{Number(row.dispatched).toString()}</td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums text-amber-800">
-                  {formatKgDisplay(row.pending)}
+                  {Number(row.pending).toString()}
                 </td>
                 <td className="px-3 py-3">
                   {canShip ? (
                     <div className="flex min-w-[14rem] flex-col gap-2">
                       <Input
                         type="text"
-                        inputMode="decimal"
+                        inputMode={isUnits ? "numeric" : "decimal"} // Teclado numérico sin decimales si es unidades
                         className="h-8 text-right tabular-nums"
-                        placeholder={SUBPRODUCTS_LABELS.placeholders.kg}
+                        placeholder={isUnits ? "Unidades" : SUBPRODUCTS_LABELS.placeholders.kg}
                         value={kgByKey[row.key] ?? ""}
                         onChange={(e) => onKgChange(row.key, e.target.value)}
                       />

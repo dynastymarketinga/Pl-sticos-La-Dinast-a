@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 
 import { REPORT_MENU_ITEMS, REPORT_IMPLEMENTED_URLS, reportTitleForPath } from "@/features/reports/routes"
+import { Layers } from "lucide-react";
 
 export type MenuNode = {
   title: string
@@ -112,7 +113,7 @@ export const ACARIGUA_MENU_TREE: MenuNode[] = [
       { title: "Mezcla", url: "mezcla", icon: FlaskConical, permissionId: "mezcla" },
       { title: "Extrusión", url: "extrusion", icon: Factory, permissionId: "extrusion" },
       { title: "Sellado", url: "sellado", icon: Scissors, permissionId: "sellado" },
-      {
+     /*  {
         title: "Inventario bolsones",
         url: "inventario-bolsones",
         icon: Package,
@@ -126,6 +127,43 @@ export const ACARIGUA_MENU_TREE: MenuNode[] = [
       },
       {
         title: "Inventario fallas",
+        url: "inventario-fallas",
+        icon: AlertTriangle,
+        permissionId: "inventario-subproductos",
+      },*/
+    ],
+  },
+  {
+    title: "Almacén",
+    url: "#", // El "#" le dice al sistema que es un botón desplegable
+    icon: Layers, // O el icono que prefieras (ej. Warehouse)
+    items: [
+      {
+        title: "Bolsones",
+        url: "inventario-bolsones",
+        icon: Package,
+        permissionId: "inventario-subproductos",
+      },
+      {
+        title: "Paletas",
+        url: "inventario-paletas", // Ruta temporal hasta que lo armemos
+        icon: Package,
+        permissionId: "inventario-subproductos",
+      },
+      {
+        title: "Paletizado",
+        url: "inventario-paletizado", // Ruta temporal hasta que lo armemos
+        icon: Boxes,
+        permissionId: "inventario-subproductos",
+      },
+      {
+        title: "Desperdicio",
+        url: "inventario-desperdicio",
+        icon: Recycle,
+        permissionId: "inventario-subproductos",
+      },
+      {
+        title: "Fallas",
         url: "inventario-fallas",
         icon: AlertTriangle,
         permissionId: "inventario-subproductos",
@@ -145,6 +183,7 @@ export const ACARIGUA_MENU_TREE: MenuNode[] = [
     permissionId: "solicitudes",
   },
   { title: "Despacho", url: "despacho", icon: Truck, permissionId: "despacho" },
+
 ]
 
 /** Módulos con pantalla real (no placeholder). */
@@ -189,6 +228,7 @@ export const IMPLEMENTED_URLS = new Set([
   "reportes",
   ...REPORT_IMPLEMENTED_URLS,
   "solicitudes-material/revision",
+  "almacen",
 ])
 
 export function flattenMenuLeaves(nodes: MenuNode[]): MenuNode[] {

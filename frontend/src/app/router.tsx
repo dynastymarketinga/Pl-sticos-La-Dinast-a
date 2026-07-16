@@ -52,6 +52,7 @@ import { LoginPage } from "@/features/auth/pages/LoginPage"
 import { RequestPasswordResetPage } from "@/features/auth/pages/RequestPasswordResetPage"
 import { isAuthenticated } from "@/shared/auth/session"
 
+
 const NrocOrdersListPage = lazy(() =>
   import("@/features/nroc-orders/pages/NrocOrdersListPage").then((module) => ({
     default: module.NrocOrdersListPage,
@@ -112,7 +113,9 @@ const IMPLEMENTED = new Set([
   "inventario-desperdicio",
   "inventario-fallas",
   "reportes",
+  
   ...REPORT_IMPLEMENTED_URLS,
+
 ])
 
 const placeholderRoutes = flattenMenuLeaves(ACARIGUA_MENU_TREE)
@@ -281,7 +284,8 @@ export const router = createBrowserRouter([
         path: "pedidos-cliente/nueva",
         element: <Navigate to="/orden-produccion/nueva" replace />,
       },
-      ...placeholderRoutes,
+ ...placeholderRoutes,
+  
     ],
   },
   {

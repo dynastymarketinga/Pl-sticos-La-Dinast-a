@@ -13,6 +13,8 @@ export type BolsonesPending = {
   manual_kg?: string
   dispatched_kg: string
   pending_kg: string
+  created_at?: string | null
+  notes?: string | null
 }
 
 export type DesperdicioPending = {

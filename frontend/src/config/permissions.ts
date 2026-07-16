@@ -72,6 +72,7 @@ export function getSessionAppRole(user?: { username?: string | null; role?: stri
 export const MENU_ROLE_ACCESS: Record<string, readonly AppRole[]> = {
   resumen: ["administrador", "inventario", "produccion", "despacho", "ordenes"],
   alertas: ["administrador", "inventario", "produccion", "despacho", "ordenes"],
+  
 
   // 🌟 SECCIÓN DATOS MAESTROS (Removido "inventario" de estos 4)
   
@@ -158,6 +159,7 @@ const PATH_PERMISSION: Record<string, string> = {
   sellado: "sellado",
   despacho: "despacho",
   reportes: "reportes",
+  
 }
 
 export function permissionIdForPath(pathname: string): string | null {
